@@ -7,9 +7,9 @@
   <img alt="Storage" src="https://img.shields.io/badge/storage-USB%20mounts%20by%20UUID-555555" />
 </p>
 
-`home-server-setup` is the production Docker Compose deployment for a small Ubuntu home server running Immich, Jellyfin, Piper, and Faster Whisper. It also launches the separate [HomeIndex](https://github.com/dflaten/HomeIndex) stack using the same local environment file.
+`home-server-setup` is the production Docker Compose deployment for a small Ubuntu home server running Immich, Jellyfin, Piper, and Faster Whisper. It also includes a launcher for the separate [HomeIndex](https://github.com/dflaten/HomeIndex) stack using the same local environment file.
 
-USB-backed storage must be mounted before the stack starts. Host setup handles that with `/etc/fstab` UUID entries and `systemd` units, so services come up reliably after every boot. All service configuration stays in a local, gitignored `.env`.
+USB-backed storage must be mounted before the stack starts. Host setup handles that with `/etc/fstab` UUID entries and `systemd` units, so services come up reliably after every boot. All host-specific service configuration stays in a local, gitignored `.env`.
 
 ## Table Of Contents
 
@@ -28,8 +28,8 @@ USB-backed storage must be mounted before the stack starts. Host setup handles t
 | 🗣 | Voice | Piper text-to-speech and Faster Whisper speech-to-text |
 | 🏷 | HomeIndex | Launched from the sibling repository with this repo's `.env` |
 | 💾 | Storage | USB drives mounted by filesystem UUID before Compose starts |
-| 🚀 | Boot | `systemd` oneshot units start the stacks after mounts are ready |
-| 🔐 | Network | Intended for a trusted LAN; no authentication or public proxy here |
+| 🚀 | Boot | Host `systemd` oneshot units start the stacks after mounts are ready |
+| 🔐 | Network | Trusted LAN only; this repo adds no public ingress, TLS, or shared auth layer |
 
 ```mermaid
 flowchart LR
@@ -58,7 +58,6 @@ flowchart LR
     U --> HI
     M --> I
     M --> J
-    M --> HI
     S -->|starts after mounts| C
     S -->|starts after mounts| HI
     I --> D
@@ -67,21 +66,21 @@ flowchart LR
 
 ## Status
 
-This deployment currently manages:
+This deployment currently provides:
 
-- Immich photo backup and browsing on the internal Postgres database, with uploads on mounted storage
+- Immich photo backup and browsing on an internal-disk Postgres database, with uploads on mounted storage
 - Jellyfin media libraries with read-only host movie and music mounts
 - Piper text-to-speech and Faster Whisper speech-to-text services
-- Manual, service-specific, and HomeIndex image update procedures
+- Manual and service-specific image update procedures
 - A one-off Immich v3 VectorChord migration script
-- Boot-time startup through `home-server-compose.service` and an optional `homeindex-compose.service`
+- Documented boot-time startup through host `home-server-compose.service` and optional `homeindex-compose.service` units
 
 HomeIndex is configured here but runs from its own repository's `docker-compose.yml`. See [HomeIndex](https://github.com/dflaten/HomeIndex) for the app itself.
 
 ## Documentation
 
 - [Environment variables](ENVIRONMENT_VARIABLES.md) — full `.env` reference for the Compose stack and HomeIndex launcher
-- [Agent and maintainer notes](AGENTS.md) — host storage and boot units, image updates, Immich migration, and upgrade notes
+- [Agent and maintainer notes](AGENTS.md) — host storage and boot units, image updates, Immich v3 migration, and ContainerScan upgrade notes
 - [.env.example](.env.example) — starting template for a local `.env`
 - [HomeIndex](https://github.com/dflaten/HomeIndex) — container inventory app launched by this deployment
 - [LICENSE](LICENSE) — project license
@@ -94,12 +93,14 @@ Recommended host tooling:
 - `systemd` for boot-time startup
 - USB-backed drives with stable filesystem UUIDs
 
-1. Mount the storage drives by UUID in `/etc/fstab` and create the host directories referenced in `.env`. Detailed drive discovery and `systemd` unit templates are in [AGENTS.md](AGENTS.md).
+1. Mount the storage drives by UUID in `/etc/fstab` and create the host directories referenced in `.env`, including the Jellyfin config/cache/data/log directories. For example, prepare the HomeIndex directories:
 
    ```bash
    sudo mkdir -p /srv/homeindex/postgres /srv/homeindex/images
    sudo chown -R 1000:1000 /srv/homeindex/images
    ```
+
+   Detailed drive discovery, directory setup, and `systemd` unit templates are in [AGENTS.md](AGENTS.md).
 
 2. Create the local environment file and set at least `TZ`, `DB_PASSWORD`, and `JELLYFIN_PUBLISHED_SERVER_URL`. Update the storage paths to match your mounts. See [ENVIRONMENT_VARIABLES.md](ENVIRONMENT_VARIABLES.md) for every option.
 

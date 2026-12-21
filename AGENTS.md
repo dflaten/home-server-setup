@@ -135,7 +135,9 @@ sudo chown -R 1000:1000 /srv/homeindex/images
 ```
 
 The Postgres directory will be initialized by the container. The images
-directory is where uploaded container photos will persist on the host.
+directory is where uploaded container photos will persist on the host. Also
+create Jellyfin's configured config, cache, data, and log directories and keep
+them writable by `JELLYFIN_UID:JELLYFIN_GID` (see `ENVIRONMENT_VARIABLES.md`).
 
 ### 4. Start the stack manually
 
@@ -151,6 +153,9 @@ HomeIndex launcher notes:
 - The launcher passes `home-server-setup/.env` into the HomeIndex compose project, so you do not need a second `.env` file in the `HomeIndex` repo.
 
 ### 5. Start the stack automatically at boot
+
+Adjust the example checkout paths, mount points, and `RequiresMountsFor` entries
+in the units below to match the host before installing them.
 
 Create `/etc/systemd/system/home-server-compose.service`:
 
@@ -197,7 +202,7 @@ TimeoutStartSec=0
 WantedBy=multi-user.target
 ```
 
-Then enable the units:
+Then enable the main unit, plus the HomeIndex unit if you created it:
 
 ```bash
 sudo systemctl daemon-reload
@@ -268,7 +273,7 @@ The script:
 2. Writes a `pg_dump` to `backups/` (git-ignored), then stops the Immich app containers.
 3. Pulls the new database image, recreates the database container, and restarts the stack.
 4. Follows the migration logs and waits up to 30 minutes for the API to answer on port 2283.
-5. Confirms `vchord` is installed, then prints the backup and log paths.
+5. Checks for the `vchord` extension, then prints the backup and log paths.
 
 Add `--yes` for unattended runs, `--backup-dir DIR` to choose where dumps go, or `--wait MINUTES` to extend the timeout. If the migration does not finish in time the script prints the exact commands to inspect the logs or restore the dump.
 
