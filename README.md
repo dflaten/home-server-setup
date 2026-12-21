@@ -102,13 +102,13 @@ How that works:
 
 `.env` is local machine configuration. Do not commit it to Git. Only commit `.env.example`.
 
-ContainerScan is configured in `home-server-setup/.env`, but it still runs from the separate `ContainerScan` repository's own `docker-compose.yml`. The default `CONTAINERSCAN_REPO_PATH` assumes `home-server-setup` and `ContainerScan` are sibling directories.
+HomeIndex is configured in `home-server-setup/.env`, but it still runs from the separate `HomeIndex` repository's own `docker-compose.yml`. The default `HOMEINDEX_REPO_PATH` assumes `home-server-setup` and `HomeIndex` are sibling directories.
 
 Before first start, create the persistent directories you reference in `.env`, for example:
 
 ```bash
-sudo mkdir -p /srv/containerscan/postgres /srv/containerscan/images
-sudo chown -R 1000:1000 /srv/containerscan/images
+sudo mkdir -p /srv/homeindex/postgres /srv/homeindex/images
+sudo chown -R 1000:1000 /srv/homeindex/images
 ```
 
 The Postgres directory will be initialized by the container. The images directory is where uploaded container photos will persist on the host.
@@ -119,12 +119,12 @@ The Postgres directory will be initialized by the container. The images director
 docker compose -f docker-compose-server.yml --env-file .env up -d
 ```
 
-ContainerScan launcher notes:
+HomeIndex launcher notes:
 
-- `home-server-setup` does not start ContainerScan as part of `docker-compose-server.yml`.
-- Use `./scripts/containerscan-compose.sh up` to start the sibling `ContainerScan` compose project. This also applies the backend database migration during startup before the API server begins serving traffic.
-- Use `./scripts/containerscan-compose.sh down` to stop it and `./scripts/containerscan-compose.sh logs` to inspect it.
-- The launcher passes `home-server-setup/.env` into the ContainerScan compose project, so you do not need a second `.env` file in the `ContainerScan` repo.
+- `home-server-setup` does not start HomeIndex as part of `docker-compose-server.yml`.
+- Use `./scripts/homeindex-compose.sh up` to start the sibling `HomeIndex` compose project. This also applies the backend database migration during startup before the API server begins serving traffic.
+- Use `./scripts/homeindex-compose.sh down` to stop it and `./scripts/homeindex-compose.sh logs` to inspect it.
+- The launcher passes `home-server-setup/.env` into the HomeIndex compose project, so you do not need a second `.env` file in the `HomeIndex` repo.
 
 ## 5. Start the stack automatically at boot
 
@@ -150,22 +150,22 @@ TimeoutStartSec=0
 WantedBy=multi-user.target
 ```
 
-If you also want ContainerScan to start at boot, create a second unit such as `/etc/systemd/system/containerscan-compose.service`:
+If you also want HomeIndex to start at boot, create a second unit such as `/etc/systemd/system/homeindex-compose.service`:
 
 ```ini
 [Unit]
-Description=ContainerScan Docker Compose stack
+Description=HomeIndex Docker Compose stack
 Requires=docker.service
 After=docker.service network-online.target
 Wants=network-online.target
-RequiresMountsFor=/home/david/projects/ContainerScan /srv/containerscan/postgres /srv/containerscan/images
+RequiresMountsFor=/home/david/projects/HomeIndex /srv/homeindex/postgres /srv/homeindex/images
 
 [Service]
 Type=oneshot
 RemainAfterExit=yes
 WorkingDirectory=/home/david/projects/home-server-setup
-ExecStart=/home/david/projects/home-server-setup/scripts/containerscan-compose.sh up
-ExecStop=/home/david/projects/home-server-setup/scripts/containerscan-compose.sh down
+ExecStart=/home/david/projects/home-server-setup/scripts/homeindex-compose.sh up
+ExecStop=/home/david/projects/home-server-setup/scripts/homeindex-compose.sh down
 TimeoutStartSec=0
 
 [Install]
@@ -179,9 +179,16 @@ sudo systemctl daemon-reload
 sudo systemctl enable home-server-compose.service
 sudo systemctl start home-server-compose.service
 
-sudo systemctl enable containerscan-compose.service
-sudo systemctl start containerscan-compose.service
+sudo systemctl enable homeindex-compose.service
+sudo systemctl start homeindex-compose.service
 ```
+
+### Migrating from ContainerScan
+
+- Replace the old `CONTAINERSCAN_*` entries in `.env` with the new `HOMEINDEX_*` keys. If the local checkout is still named `ContainerScan`, set `HOMEINDEX_REPO_PATH` to its actual path.
+- Existing data at `/srv/containerscan` can either be moved to `/srv/homeindex` while the stack is stopped (keeping the Postgres data directory layout intact) or `.env` can keep pointing at the old paths. Changing `HOMEINDEX_DB_NAME` or `HOMEINDEX_DB_USER` requires renaming or migrating the Postgres role/database; otherwise keep the existing values in `.env`.
+- Rename or recreate the systemd unit if it is named `containerscan-compose.service`.
+- Existing printed QR labels remain tied to the configured public base URL; changing it only affects newly generated labels.
 
 ## Things to verify on the host
 
@@ -217,7 +224,7 @@ Notes:
 - `redis` is pinned by `@sha256:` digest, so it never changes until you deliberately edit `docker-compose-server.yml`. `database` is pinned to a versioned VectorChord tag, not a digest.
 - `IMMICH_VERSION=release` tracks the current Immich release. Upgrading Immich can run database migrations against `DB_DATA_LOCATION`, so take a backup and read the release notes before pulling it. If you want to control Immich separately, pull its services by name (`immich-server immich-machine-learning`) after backing up.
 - `docker compose ... up -d --pull always` combines the pull and recreate steps, but check for image updates with `pull` first so a surprise Immich upgrade does not start unattended.
-- ContainerScan runs from its own compose file. Use `./scripts/containerscan-compose.sh up` to rebuild it after changing that repository.
+- HomeIndex runs from its own compose file. Use `./scripts/homeindex-compose.sh up` to rebuild it after changing that repository.
 - `docker image prune` removes dangling images left behind after new containers are running.
 
 ### Migrating from pgvecto.rs to VectorChord (Immich v3)
