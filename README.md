@@ -1,261 +1,133 @@
 # Home Server Setup
 
-This repo is set up to run a small Docker Compose stack on Ubuntu with:
+<p align="center">
+  <img alt="Platform" src="https://img.shields.io/badge/platform-Ubuntu%20%2B%20Docker%20Compose-2496ed" />
+  <img alt="Services" src="https://img.shields.io/badge/services-Immich%20%2B%20Jellyfin%20%2B%20Voice-16a34a" />
+  <img alt="HomeIndex" src="https://img.shields.io/badge/HomeIndex-managed%20separately-ff3e00" />
+  <img alt="Storage" src="https://img.shields.io/badge/storage-USB%20mounts%20by%20UUID-555555" />
+</p>
 
-- Immich
-- Jellyfin
-- Piper
-- Faster Whisper
+`home-server-setup` is the production Docker Compose deployment for a small Ubuntu home server running Immich, Jellyfin, Piper, and Faster Whisper. It also launches the separate [HomeIndex](https://github.com/dflaten/HomeIndex) stack using the same local environment file.
 
-The important constraint is that any USB-backed storage used by the containers must be mounted before the stack starts.
+USB-backed storage must be mounted before the stack starts. Host setup handles that with `/etc/fstab` UUID entries and `systemd` units, so services come up reliably after every boot. All service configuration stays in a local, gitignored `.env`.
 
-## Recommended approach
+## Table Of Contents
 
-Use two layers:
+- [Overview](#overview)
+- [Status](#status)
+- [Documentation](#documentation)
+- [Setup](#setup)
 
-1. `/etc/fstab` mounts the USB drives by `UUID`, not by `/dev/sdX` names.
-2. A `systemd` service starts `docker compose up -d` only after those mount points are available.
+## Overview
 
-This is more stable than manual `mount` commands because `/dev/sdX` names can change between boots.
+| Icon | Item | Details |
+| --- | --- | --- |
+| 🧠 | Stack | Ubuntu host managed with Docker Compose in `docker-compose-server.yml` |
+| 🖼 | Photos | Immich server, machine learning, Postgres with VectorChord, and Valkey |
+| 🎬 | Media | Jellyfin with read-only movie and music library mounts |
+| 🗣 | Voice | Piper text-to-speech and Faster Whisper speech-to-text |
+| 🏷 | HomeIndex | Launched from the sibling repository with this repo's `.env` |
+| 💾 | Storage | USB drives mounted by filesystem UUID before Compose starts |
+| 🚀 | Boot | `systemd` oneshot units start the stacks after mounts are ready |
+| 🔐 | Network | Intended for a trusted LAN; no authentication or public proxy here |
 
-## 1. Identify the drives
+```mermaid
+flowchart LR
+    U[LAN clients<br/>browser or media apps]
 
-Run:
+    subgraph H[Ubuntu Docker host]
+        M[USB-backed storage<br/>/etc/fstab UUID mounts]
+        S[systemd<br/>compose service units]
 
-```bash
-lsblk -f
-sudo blkid
+        subgraph C[home-server compose stack]
+            I[Immich server + ML]
+            D[(Immich Postgres)]
+            R[(Valkey)]
+            J[Jellyfin]
+            P[Piper]
+            W[Faster Whisper]
+        end
+
+        HI[HomeIndex compose stack<br/>sibling repository]
+    end
+
+    U --> I
+    U --> J
+    U --> P
+    U --> W
+    U --> HI
+    M --> I
+    M --> J
+    M --> HI
+    S -->|starts after mounts| C
+    S -->|starts after mounts| HI
+    I --> D
+    I --> R
 ```
 
-Find the filesystem `UUID` values for the partitions you want Docker services to use.
+## Status
 
-Pick stable mount points that match the paths you intend to reference in `.env`.
+This deployment currently manages:
 
-Examples:
+- Immich photo backup and browsing on the internal Postgres database, with uploads on mounted storage
+- Jellyfin media libraries with read-only host movie and music mounts
+- Piper text-to-speech and Faster Whisper speech-to-text services
+- Manual, service-specific, and HomeIndex image update procedures
+- A one-off Immich v3 VectorChord migration script
+- Boot-time startup through `home-server-compose.service` and an optional `homeindex-compose.service`
 
-- `/media/usb`
-- `/mnt/media`
-- `/mnt/music`
+HomeIndex is configured here but runs from its own repository's `docker-compose.yml`. See [HomeIndex](https://github.com/dflaten/HomeIndex) for the app itself.
 
-Create them once:
+## Documentation
 
-```bash
-sudo mkdir -p /media/usb /mnt/media /mnt/music
-```
+- [Environment variables](ENVIRONMENT_VARIABLES.md) — full `.env` reference for the Compose stack and HomeIndex launcher
+- [Agent and maintainer notes](AGENTS.md) — host storage and boot units, image updates, Immich migration, and upgrade notes
+- [.env.example](.env.example) — starting template for a local `.env`
+- [HomeIndex](https://github.com/dflaten/HomeIndex) — container inventory app launched by this deployment
+- [LICENSE](LICENSE) — project license
 
-## 2. Add `/etc/fstab` entries
+## Setup
 
-Example:
+Recommended host tooling:
 
-```fstab
-UUID=REPLACE_WITH_USB1_UUID  /media/usb  ext4   defaults,nofail,x-systemd.device-timeout=10s  0  2
-UUID=REPLACE_WITH_USB2_UUID  /mnt/media  exfat  defaults,nofail,uid=1000,gid=1000,umask=0022,x-systemd.device-timeout=10s  0  0
-```
+- Ubuntu with Docker Engine and the Compose plugin
+- `systemd` for boot-time startup
+- USB-backed drives with stable filesystem UUIDs
 
-Replace the filesystem type and mount options with the values appropriate for your drives. For example, Linux-native filesystems like `ext4` usually use `defaults`, while `exfat` often needs `uid`, `gid`, and `umask` options.
+1. Mount the storage drives by UUID in `/etc/fstab` and create the host directories referenced in `.env`. Detailed drive discovery and `systemd` unit templates are in [AGENTS.md](AGENTS.md).
 
-Then test:
+   ```bash
+   sudo mkdir -p /srv/homeindex/postgres /srv/homeindex/images
+   sudo chown -R 1000:1000 /srv/homeindex/images
+   ```
 
-```bash
-sudo mount -a
-findmnt /media/usb
-findmnt /mnt/media
-```
+2. Create the local environment file and set at least `TZ`, `DB_PASSWORD`, and `JELLYFIN_PUBLISHED_SERVER_URL`. Update the storage paths to match your mounts. See [ENVIRONMENT_VARIABLES.md](ENVIRONMENT_VARIABLES.md) for every option.
 
-If permissions are wrong for non-Linux filesystems such as `ntfs` or `exfat`, adjust the `uid`, `gid`, and `umask` options for the user that should read and write those files.
+   ```bash
+   cp .env.example .env
+   ```
 
-## 3. Configure the Compose stack
+   Keep `.env` local and never commit it. Keep the Immich database on the internal disk.
 
-Copy the sample env file:
+3. Start the Compose stack manually:
 
-```bash
-cp .env.example .env
-```
+   ```bash
+   docker compose -f docker-compose-server.yml --env-file .env up -d
+   ```
 
-Then set at least:
+   Start the sibling HomeIndex repository with its launcher script:
 
-- `TZ`
-- `DB_PASSWORD`
-- `JELLYFIN_PUBLISHED_SERVER_URL`
+   ```bash
+   ./scripts/homeindex-compose.sh up
+   ```
 
-Then update the storage-related variables so they match your chosen mount points. See [ENVIRONMENT_VARIABLES.md](ENVIRONMENT_VARIABLES.md) for the full `.env` reference.
+   The launcher accepts `up`, `down`, `logs`, `ps`, and `restart`. It passes this repo's `.env` into HomeIndex, so HomeIndex does not need a second `.env` file.
 
-For Immich, keep the database on the internal disk. Do not change `UPLOAD_LOCATION` or `DB_DATA_LOCATION` after first deploy unless you are intentionally moving Immich data.
+4. Enable boot-time startup by installing the `systemd` units from [AGENTS.md](AGENTS.md), then verify the deployment:
 
-Example path mapping:
+   ```bash
+   docker compose -f docker-compose-server.yml --env-file .env config
+   sudo systemctl status home-server-compose.service
+   ```
 
-```env
-UPLOAD_LOCATION=/media/usb
-DB_DATA_LOCATION=/srv/immich/postgres
-
-JELLYFIN_MOVIES_SOURCE=/mnt/media/videos
-JELLYFIN_MOVIES_TARGET=/media/movies
-JELLYFIN_MUSIC_SOURCE=/mnt/music
-JELLYFIN_MUSIC_TARGET=/media/music
-```
-
-How that works:
-
-- `UPLOAD_LOCATION` is the real host path mounted into Immich at `/usr/src/app/upload`.
-- `JELLYFIN_*_SOURCE` is the real host path Docker reads from.
-- `JELLYFIN_*_TARGET` is the path Jellyfin sees inside the container and stores in its library database.
-
-`.env` is local machine configuration. Do not commit it to Git. Only commit `.env.example`.
-
-HomeIndex is configured in `home-server-setup/.env`, but it still runs from the separate `HomeIndex` repository's own `docker-compose.yml`. The default `HOMEINDEX_REPO_PATH` assumes `home-server-setup` and `HomeIndex` are sibling directories.
-
-Before first start, create the persistent directories you reference in `.env`, for example:
-
-```bash
-sudo mkdir -p /srv/homeindex/postgres /srv/homeindex/images
-sudo chown -R 1000:1000 /srv/homeindex/images
-```
-
-The Postgres directory will be initialized by the container. The images directory is where uploaded container photos will persist on the host.
-
-## 4. Start the stack manually
-
-```bash
-docker compose -f docker-compose-server.yml --env-file .env up -d
-```
-
-HomeIndex launcher notes:
-
-- `home-server-setup` does not start HomeIndex as part of `docker-compose-server.yml`.
-- Use `./scripts/homeindex-compose.sh up` to start the sibling `HomeIndex` compose project. This also applies the backend database migration during startup before the API server begins serving traffic.
-- Use `./scripts/homeindex-compose.sh down` to stop it and `./scripts/homeindex-compose.sh logs` to inspect it.
-- The launcher passes `home-server-setup/.env` into the HomeIndex compose project, so you do not need a second `.env` file in the `HomeIndex` repo.
-
-## 5. Start the stack automatically at boot
-
-Create `/etc/systemd/system/home-server-compose.service`:
-
-```ini
-[Unit]
-Description=Home server Docker Compose stack
-Requires=docker.service
-After=docker.service network-online.target
-Wants=network-online.target
-RequiresMountsFor=/path/used/by/compose /another/path/used/by/compose
-
-[Service]
-Type=oneshot
-RemainAfterExit=yes
-WorkingDirectory=/home/david/projects/home-server-setup
-ExecStart=/usr/bin/docker compose -f /home/david/projects/home-server-setup/docker-compose-server.yml --env-file /home/david/projects/home-server-setup/.env up -d
-ExecStop=/usr/bin/docker compose -f /home/david/projects/home-server-setup/docker-compose-server.yml --env-file /home/david/projects/home-server-setup/.env down
-TimeoutStartSec=0
-
-[Install]
-WantedBy=multi-user.target
-```
-
-If you also want HomeIndex to start at boot, create a second unit such as `/etc/systemd/system/homeindex-compose.service`:
-
-```ini
-[Unit]
-Description=HomeIndex Docker Compose stack
-Requires=docker.service
-After=docker.service network-online.target
-Wants=network-online.target
-RequiresMountsFor=/home/david/projects/HomeIndex /srv/homeindex/postgres /srv/homeindex/images
-
-[Service]
-Type=oneshot
-RemainAfterExit=yes
-WorkingDirectory=/home/david/projects/home-server-setup
-ExecStart=/home/david/projects/home-server-setup/scripts/homeindex-compose.sh up
-ExecStop=/home/david/projects/home-server-setup/scripts/homeindex-compose.sh down
-TimeoutStartSec=0
-
-[Install]
-WantedBy=multi-user.target
-```
-
-Then enable it:
-
-```bash
-sudo systemctl daemon-reload
-sudo systemctl enable home-server-compose.service
-sudo systemctl start home-server-compose.service
-
-sudo systemctl enable homeindex-compose.service
-sudo systemctl start homeindex-compose.service
-```
-
-### Migrating from ContainerScan
-
-- Replace the old `CONTAINERSCAN_*` entries in `.env` with the new `HOMEINDEX_*` keys. If the local checkout is still named `ContainerScan`, set `HOMEINDEX_REPO_PATH` to its actual path.
-- Existing data at `/srv/containerscan` can either be moved to `/srv/homeindex` while the stack is stopped (keeping the Postgres data directory layout intact) or `.env` can keep pointing at the old paths. Changing `HOMEINDEX_DB_NAME` or `HOMEINDEX_DB_USER` requires renaming or migrating the Postgres role/database; otherwise keep the existing values in `.env`.
-- Rename or recreate the systemd unit if it is named `containerscan-compose.service`.
-- Existing printed QR labels remain tied to the configured public base URL; changing it only affects newly generated labels.
-
-## Things to verify on the host
-
-Before relying on boot automation, verify the host can see the drives, Docker Compose can parse the stack, and the systemd unit starts cleanly:
-
-```bash
-lsblk -f
-docker compose version
-docker compose -f docker-compose-server.yml --env-file .env config
-sudo systemctl status home-server-compose.service
-```
-
-## Updating images
-
-Rebooting does **not** update anything. The systemd unit runs `docker compose up -d`, and Compose only pulls an image when no local copy exists. Docker's `restart: always` / `unless-stopped` policies simply restart the containers that are already on disk, so `:latest` and `:release` tags stay at whatever version was last pulled.
-
-Pull new images and recreate the containers explicitly:
-
-```bash
-docker compose -f docker-compose-server.yml --env-file .env pull
-docker compose -f docker-compose-server.yml --env-file .env up -d
-```
-
-To refresh only the STT containers, name the services:
-
-```bash
-docker compose -f docker-compose-server.yml --env-file .env pull piper faster-whisper
-docker compose -f docker-compose-server.yml --env-file .env up -d piper faster-whisper
-```
-
-Notes:
-
-- `redis` is pinned by `@sha256:` digest, so it never changes until you deliberately edit `docker-compose-server.yml`. `database` is pinned to a versioned VectorChord tag, not a digest.
-- `IMMICH_VERSION=release` tracks the current Immich release. Upgrading Immich can run database migrations against `DB_DATA_LOCATION`, so take a backup and read the release notes before pulling it. If you want to control Immich separately, pull its services by name (`immich-server immich-machine-learning`) after backing up.
-- `docker compose ... up -d --pull always` combines the pull and recreate steps, but check for image updates with `pull` first so a surprise Immich upgrade does not start unattended.
-- HomeIndex runs from its own compose file. Use `./scripts/homeindex-compose.sh up` to rebuild it after changing that repository.
-- `docker image prune` removes dangling images left behind after new containers are running.
-
-### Migrating from pgvecto.rs to VectorChord (Immich v3)
-
-Immich v3 dropped the pgvecto.rs extension. A stack that was deployed with the old `tensorchord/pgvecto-rs` database image and then pulled a v3 server will crash-loop with:
-
-```text
-Error: No vector extension found. Available extensions: vchord, vector
-```
-
-The `database` service in `docker-compose-server.yml` now uses `ghcr.io/immich-app/postgres:14-vectorchord0.4.3-pgvectors0.2.0`, which ships VectorChord plus the pgvector and pgvecto.rs compatibility layers. The server converts the database automatically on startup.
-
-On the Docker host, pull this repo so the compose file and script are current, then run:
-
-```bash
-./scripts/immich-v3-migrate.sh
-```
-
-The script:
-
-1. Verifies the database still uses pgvecto.rs and that the compose file targets the VectorChord image for the same Postgres major version.
-2. Writes a `pg_dump` to `backups/` (git-ignored), then stops the Immich app containers.
-3. Pulls the new database image, recreates the database container, and restarts the stack.
-4. Follows the migration logs and waits up to 30 minutes for the API to answer on port 2283.
-5. Confirms `vchord` is installed, then prints the backup and log paths.
-
-Add `--yes` for unattended runs, `--backup-dir DIR` to choose where dumps go, or `--wait MINUTES` to extend the timeout. If the migration does not finish in time the script prints the exact commands to inspect the logs or restore the dump.
-
-Two cautions:
-
-- The migration reindexes the vector tables; on a large library it can sit at `Reindexing clip_index`/`Reindexing face_index` for many minutes. Do not restart it while it is working.
-- After migrating, do not downgrade Immich below v1.133.0 (and do not downgrade a v3 database at all).
-
-The existing `Multiple paths (/data, /usr/src/app/upload) exist at the same time` warning is separate and harmless. To move the server to the current `/data` layout later, change the `immich-server` volume to `${UPLOAD_LOCATION}:/data`, then run `docker exec -it immich_server ./server/bin/immich-admin change-media-location` and enter `/usr/src/app/upload` → `/data`.
+For image updates, the Immich v3 VectorChord migration, and other operational procedures, see [AGENTS.md](AGENTS.md).
