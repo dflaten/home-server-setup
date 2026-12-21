@@ -1,6 +1,6 @@
 # Environment Variables
 
-This file describes the `.env` values used by `docker-compose-server.yml` and the ContainerScan launcher script.
+This file describes the `.env` values used by `docker-compose-server.yml` and the HomeIndex launcher script.
 
 Use `.env.example` as the starting point, then copy the values into a local `.env` file. Do not commit `.env`; it contains machine-specific paths and passwords.
 
@@ -63,17 +63,17 @@ These values configure Piper text-to-speech and Faster Whisper speech-to-text.
 | `WHISPER_LANG` | Faster Whisper | `auto` | Language hint for transcription. Use `auto` for auto-detection, or set a language code for more predictable recognition. |
 | `WHISPER_MODEL` | Faster Whisper | `base` | Speech-to-text model size. Larger models are usually more accurate and slower. |
 
-## ContainerScan
+## HomeIndex
 
-These values are configured in `home-server-setup/.env`, even though ContainerScan runs from its own sibling repository.
+These values are configured in `home-server-setup/.env`, even though HomeIndex runs from its own sibling repository.
 
 | Variable | Used by | Example | Notes |
 | --- | --- | --- | --- |
-| `CONTAINERSCAN_REPO_PATH` | ContainerScan launcher script | `../ContainerScan` | Host path to the local `ContainerScan` repository. The default assumes `home-server-setup` and `ContainerScan` are sibling directories. |
-| `CONTAINERSCAN_HTTP_PORT` | ContainerScan nginx | `8088` | Host port exposed for the ContainerScan web UI and scan routes. Must not conflict with another host service. |
-| `CONTAINERSCAN_PUBLIC_BASE_URL` | ContainerScan backend, frontend | `http://containerscan.local:8088` | Stable LAN URL encoded into generated QR labels and used by the frontend origin. Treat this as durable. |
-| `CONTAINERSCAN_DB_DATA_LOCATION` | ContainerScan Postgres | `/srv/containerscan/postgres` | Host path for the ContainerScan Postgres data directory. Persist this on internal storage. |
-| `CONTAINERSCAN_IMAGE_DATA_LOCATION` | ContainerScan backend | `/srv/containerscan/images` | Host path for uploaded container images. Back this up together with the database if you care about recovery. |
-| `CONTAINERSCAN_DB_NAME` | ContainerScan Postgres, backend | `containerscan` | Database name for ContainerScan. Usually set once and left alone. |
-| `CONTAINERSCAN_DB_USER` | ContainerScan Postgres, backend | `containerscan` | Database role used by ContainerScan. Usually set once and left alone. |
-| `CONTAINERSCAN_DB_PASSWORD` | ContainerScan Postgres, backend | `changeMeToALongRandomPassword` | Postgres password for ContainerScan. Set before first deploy. Changing later requires updating all ContainerScan consumers consistently. |
+| `HOMEINDEX_REPO_PATH` | HomeIndex launcher script | `../HomeIndex` | Host path to the local `HomeIndex` repository. The default assumes `home-server-setup` and `HomeIndex` are sibling directories. |
+| `HOMEINDEX_HTTP_PORT` | HomeIndex nginx | `8088` | Host port exposed for the HomeIndex web UI and scan routes. Must not conflict with another host service. |
+| `HOMEINDEX_PUBLIC_BASE_URL` | HomeIndex backend, frontend | `http://homeindex.local:8088` | Stable LAN URL encoded into generated QR labels and used by the frontend origin. Treat this as durable. |
+| `HOMEINDEX_DB_DATA_LOCATION` | HomeIndex Postgres | `/srv/homeindex/postgres` | Host path for the HomeIndex Postgres data directory. Persist this on internal storage. |
+| `HOMEINDEX_IMAGE_DATA_LOCATION` | HomeIndex backend | `/srv/homeindex/images` | Host path for uploaded container images. Back this up together with the database if you care about recovery. |
+| `HOMEINDEX_DB_NAME` | HomeIndex Postgres, backend | `homeindex` | Database name for HomeIndex. Usually set once and left alone. |
+| `HOMEINDEX_DB_USER` | HomeIndex Postgres, backend | `homeindex` | Database role used by HomeIndex. Usually set once and left alone. |
+| `HOMEINDEX_DB_PASSWORD` | HomeIndex Postgres, backend | `changeMeToALongRandomPassword` | Postgres password for HomeIndex. Set before first deploy. Changing later requires updating all HomeIndex consumers consistently. |

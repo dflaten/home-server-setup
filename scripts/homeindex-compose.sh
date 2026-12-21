@@ -33,9 +33,9 @@ raise SystemExit(1)
 PYENV
 }
 
-REPO_PATH=../ContainerScan
+REPO_PATH=../HomeIndex
 if [[ -f "$ENV_FILE" ]]; then
-  if env_repo_path=$(read_env_value CONTAINERSCAN_REPO_PATH "$ENV_FILE"); then
+  if env_repo_path=$(read_env_value HOMEINDEX_REPO_PATH "$ENV_FILE"); then
     REPO_PATH=$env_repo_path
   fi
 fi
@@ -48,7 +48,7 @@ ACTION=${1:-up}
 shift || true
 
 if [[ ! -f "$COMPOSE_FILE" ]]; then
-  echo "ContainerScan compose file not found at $COMPOSE_FILE" >&2
+  echo "HomeIndex compose file not found at $COMPOSE_FILE" >&2
   exit 1
 fi
 
